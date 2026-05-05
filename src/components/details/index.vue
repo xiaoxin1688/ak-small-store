@@ -1,0 +1,374 @@
+<template>
+  <div style="width: 100%">
+    <Modal v-model="modals" scrollable footer-hide closable :title="$t('用户详情')" :mask-closable="false"
+           width="900">
+      <Spin size="large" fix v-if="spinShow"></Spin>
+      <div class="acea-row">
+        <div class="avatar mr15"><img :src="psInfo.avatar"></div>
+        <div class="dashboard-workplace-header-tip">
+          <p class="dashboard-workplace-header-tip-title" v-text="psInfo.nickname || '-'"></p>
+          <div class="dashboard-workplace-header-tip-desc">
+                        <span class="dashboard-workplace-header-tip-desc-sp" v-for="(item, index) in detailsData" :key="index">
+                            {{ $t(item.title) + '：' + item.value }}
+                        </span>
+          </div>
+        </div>
+      </div>
+      <Row type="flex" justify="space-between" class="mt25">
+        <Col span="4" class="user_menu">
+          <Menu :theme="theme2" :active-name="activeName" @on-select="changeType">
+            <MenuItem :name="item.val" v-for="(item, index) in list" :key="index">
+              {{ $t(item.label) }}
+            </MenuItem>
+          </Menu>
+        </Col>
+        <Col span="20">
+          <Table :columns="columns" :data="userLists" max-height="400"
+                 ref="table"
+                 :loading="loading"
+                 :no-userFrom-text="$t('暂无数据')"
+                 :no-filtered-userFrom-text="$t('暂无筛选结果')"
+          >
+            <template slot-scope="{ row }" slot="coupon_price">
+              <span v-if="row.coupon_type==1">{{ row.coupon_price }}{{ $t('元') }}</span>
+              <span v-if="row.coupon_type==2">{{ parseFloat(row.coupon_price)/10 }}{{ $t('折') }}（{{ row.coupon_price.toString().split(".")[0] }}{{ $t('%') }}）</span>
+            </template>
+          </Table>
+          <div class="acea-row row-right page">
+            <Page :total="total" :current="userFrom.page" show-elevator show-total @on-change="pageChange"
+                  :page-size="userFrom.limit" />
+          </div>
+        </Col>
+      </Row>
+    </Modal>
+  </div>
+</template>
+
+<script>
+import { detailsApi, infoApi } from '@/api/user';
+
+export default {
+  name: 'userDetails',
+  data() {
+    return {
+      theme2: 'light',
+      list: [
+        { val: 'order', label: '消费记录' },
+        { val: 'integral', label: '积分明细' },
+        { val: 'sign', label: '签到记录' },
+        { val: 'coupon', label: '持有优惠券' },
+        { val: 'balance_change', label: '余额变动' },
+        { val: 'spread', label: '好友关系' }
+      ],
+      modals: false,
+      spinShow: false,
+      detailsData: [],
+      userId: 0,
+      loading: false,
+      userFrom: {
+        type: 'order',
+        page: 1, // 当前页
+        limit: 20 // 每页显示条数
+      },
+      total: 0,
+      columns: [],
+      userLists: [],
+      psInfo: {},
+      activeName: 'order'
+    };
+  },
+  created() {
+  },
+  methods: {
+    // 会员详情
+    getDetails(id) {
+      this.activeName = 'order';
+      this.userId = id;
+      this.spinShow = true;
+      detailsApi(id).then(async res => {
+        if (res.status === 200) {
+          const data = res.data;
+          this.detailsData = data.headerList;
+          this.psInfo = data.ps_info;
+          this.changeType(this.activeName);
+          this.spinShow = false;
+        } else {
+          this.spinShow = false;
+          this.$Message.error(res.msg);
+        }
+      }).catch(res => {
+        this.spinShow = false;
+        this.$Message.error(res.msg);
+      });
+    },
+    pageChange(index) {
+      this.userFrom.page = index;
+      this.changeType(this.userFrom.type);
+    },
+    // tab选项
+    changeType(name) {
+      // this.loading = true;
+      this.userFrom.type = name;
+      this.activeName = name;
+      if (this.userFrom.type === '') {
+        this.userFrom.type = 'order';
+      }
+      const data = {
+        id: this.userId,
+        datas: this.userFrom
+      };
+      infoApi(data).then(async res => {
+        if (res.status === 200) {
+          const data = res.data;
+          this.userLists = data.list;
+          this.total = data.count;
+          switch (this.userFrom.type) {
+            case 'order':
+              this.columns = [
+                {
+                  title: this.$t('订单') + 'ID', // Internationalization
+                  key: 'order_id',
+                  minWidth: 160
+                },
+                {
+                  title: this.$t('收货人'), // Internationalization
+                  key: 'real_name',
+                  minWidth: 100
+                },
+                {
+                  title: this.$t('商品数量'), // Internationalization
+                  key: 'total_num',
+                  minWidth: 90
+                },
+                {
+                  title: this.$t('商品总价'), // Internationalization
+                  key: 'total_price',
+                  minWidth: 110
+                },
+                {
+                  title: this.$t('实付金额'), // Internationalization
+                  key: 'pay_price',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('交易完成时间'), // Internationalization
+                  key: 'pay_time',
+                  minWidth: 120
+                }
+              ];
+              break;
+            case 'integral':
+              this.columns = [
+                {
+                  title: this.$t('来源') + '/' + this.$t('用途'), // Internationalization
+                  key: 'title',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('积分变化'), // Internationalization
+                  key: 'number',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('变化前积分'), // Internationalization
+                  key: 'balance',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('日期'), // Internationalization
+                  key: 'add_time',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('备注'), // Internationalization
+                  key: 'mark',
+                  minWidth: 120
+                }
+              ];
+              break;
+            case 'sign':
+              this.columns = [
+                {
+                  title: this.$t('动作'), // Internationalization
+                  key: 'title',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('获得积分'), // Internationalization
+                  key: 'number',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('签到时间'), // Internationalization
+                  key: 'add_time',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('备注'), // Internationalization
+                  key: 'mark',
+                  minWidth: 120
+                }
+              ];
+              break;
+            case 'coupon':
+              this.columns = [
+                {
+                  title: this.$t('优惠券名称'), // Internationalization
+                  key: 'coupon_title',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('面值'), // Internationalization
+                  slot: 'coupon_price',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('有效期') + '(' + this.$t('天') + ')', // Internationalization
+                  key: 'coupon_time',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('领取时间'), // Internationalization
+                  key: '_add_time',
+                  minWidth: 120
+                }
+              ];
+              break;
+            case 'balance_change':
+              this.columns = [
+                {
+                  title: this.$t('动作'), // Internationalization
+                  key: 'title',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('变动金额'), // Internationalization
+                  key: 'number',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('变动后'), // Internationalization
+                  key: 'balance',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('创建时间'), // Internationalization
+                  key: 'add_time',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('备注'), // Internationalization
+                  key: 'mark',
+                  minWidth: 120
+                }
+              ];
+              break;
+            default:
+              this.columns = [
+                {
+                  title: 'ID', // Internationalization
+                  key: 'uid',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('昵称'), // Internationalization
+                  key: 'nickname',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('等级'), // Internationalization
+                  key: 'type',
+                  minWidth: 120
+                },
+                {
+                  title: this.$t('加入时间'), // Internationalization
+                  key: 'add_time',
+                  minWidth: 120
+                }
+              ];
+          }
+
+          this.loading = false;
+        } else {
+          this.loading = false;
+          this.$Message.error(res.msg);
+        }
+      }).catch(res => {
+        this.loading = false;
+        this.$Message.error(res.msg);
+      });
+    }
+  }
+};
+</script>
+
+<style lang="less" scoped>
+    .avatar{
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        overflow: hidden;
+        img{
+            width: 100%;
+            height: 100%;
+        }
+    }
+    .dashboard-workplace {
+        &-header {
+            &-avatar {
+                width: 64px;
+                height: 64px;
+                border-radius: 50%;
+                margin-right: 16px;
+                font-weight: 600;
+            }
+
+            &-tip {
+                width: 82%;
+                display: inline-block;
+                vertical-align: middle;
+
+                &-title {
+                    font-size: 13px;
+                    color: #000000;
+                    margin-bottom: 12px;
+                }
+
+                &-desc {
+                    &-sp {
+                        width: 33.33%;
+                        color: #17233D;
+                        font-size: 13px;
+                        display: inline-block;
+                    }
+                }
+            }
+
+            &-extra {
+                .ivu-col {
+                    p {
+                        text-align: right;
+                    }
+
+                    p:first-child {
+                        span:first-child {
+                            margin-right: 4px;
+                        }
+
+                        span:last-child {
+                            color: #808695;
+                        }
+                    }
+
+                    p:last-child {
+                        font-size: 22px;
+                    }
+                }
+            }
+        }
+    }
+</style>
+<style scoped lang="stylus">
+    .user_menu >>> .ivu-menu
+       width 100% !important
+</style>
